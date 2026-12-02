@@ -248,7 +248,8 @@ def weeklyMission():
     fgoDevice.device.perform('2N',(100,1000))
     Detect().setupWeeklyMission()
     while not Detect.cache.isWeeklyMissionListEnd():
-        fgoDevice.device.swipe((1000,600),(1000,300))
+        # Keep enough overlap for the 157-pixel image used to stitch mission cards.
+        fgoDevice.device.swipe((1000,580),(1000,400))
         Detect(.4).getWeeklyMission()
     x=[pulp.LpVariable('_'.join(str(j)for j in i),lowBound=0,cat=pulp.LpInteger)for i in missionQuest]
     prob=pulp.LpProblem('WeeklyMission',sense=pulp.LpMinimize)

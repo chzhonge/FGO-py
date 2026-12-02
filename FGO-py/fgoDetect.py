@@ -139,7 +139,7 @@ class XDetectBase(metaclass=logMeta(logger)):
     def isTurnBegin(self):return self._compare(self.tmpl.ATTACK,(1155,635,1210,682))
     def isWeeklyMission(self):return numpy.min(cv2.matchTemplate(servantImg[1][1][5][0],cv2.resize(self._crop((296,117,421,210)),(0,0),fx=.555,fy=.555,interpolation=cv2.INTER_CUBIC),cv2.TM_SQDIFF_NORMED))<.1
     def isWeeklyMissionListEnd(self):return self._isListEnd((1261,614))
-    def getAp(self):return self._ocrInt((236,664,323,684))
+    def getAp(self):return self._ocrInt((214,661,323,685))
     def getCardColorOnce(self):
         color=[self._select((self.tmpl.ARTS,self.tmpl.QUICK,self.tmpl.BUSTER),(80+257*i,537,131+257*i,581))for i in range(5)]
         if any(i is None for i in color):raise ValueError('Card color unavailable')
@@ -234,61 +234,71 @@ class XDetectTW(XDetectBase):
     def isHouguReady(self,that=None):return(lambda that:[not any(that._compare(j,(313+231*i,194,515+231*i,270),.52)for j in(self.tmpl.HOUGUSEALED,self.tmpl.CHARASEALED))and(numpy.mean(self._crop((144+319*i,679,156+319*i,684)))>55 or numpy.mean(that._crop((144+319*i,679,156+319*i,684)))>55)for i in range(3)])((time.sleep(.15),type(self)())[1]if that is None else that)
     @classmethod
     def saveWeeklyMission(cls):
-        result=[]
-        mission=''
-        trans=str.maketrans(
-            '烏書亞蘭衛馬術體類從偉殭別獸視凱劍雙飛風蟲圓騎場復鳥奧盜護豬龍臘運廣殲惡愛爾斬雞機殺獵槍靈邊灘戰穢羅職階肅動裝許門陽臉關屍髏進獲舉辦擊敵',
-            '乌书亚兰卫马术体类从伟僵别兽视凯剑双飞风虫圆骑场复鸟奥盗护猪龙腊运广歼恶爱尔斩鸡机杀猎枪灵边滩战秽罗职阶肃动装许门阳脸关尸髅进获举办击敌'
-        )
-        keywords=[
-            '地', '天', '人', '星', '神性', '超巨大', '猛兽', '魔性', '王', '罗马', '所爱之人', '希腊神话系',
-            '善', '恶', '中庸', '中立', '秩序', '混沌',
-            '剑士', '弓兵', '枪兵', '骑兵', '魔术师', '暗匿者', '狂战士', '从者'
-        ]
-        keywords.sort(key=len,reverse=True)
-        english_map={
+        image = cls._weeklyMission
+        # The cyan progress label sits above the numeric count on every mission card.
+        blue, green, red = cv2.split(image[:, 17:116].astype(numpy.int16))
+        label_pixels = (blue - red > 55) & (green - red > 38) & (blue > 125) & (green > 105)
+        label_rows = (label_pixels.sum(axis=1) > 12).astype(numpy.uint8)
+        label_rows = cv2.morphologyEx(label_rows, cv2.MORPH_CLOSE, numpy.ones((7, 1), numpy.uint8)).ravel()
+        labels = numpy.flatnonzero(numpy.diff(numpy.r_[0, label_rows, 0])).reshape(-1, 2)
+        result = []
+        for top, bottom in labels:
+            if not 9 <= bottom - top <= 23 or top < 68 or top + 49 > len(image):
+                continue
+            progress = OCR.EN(image[top + 24:top + 49, 7:90])
+            progress = re.fullmatch(r'(\d+)\s*/\s*(\d+)', progress)
+            if not progress:
+                continue
+            current, total = map(int, progress.groups())
+            if current >= total:
+                continue
+            # Single-line and wrapped descriptions start at different heights.
+            for start, end in ((68, 34), (66, 35), (50, 20)):
+                description = image[top - start:top - end, 8:473]
+                targets, minion = cls._weeklyMissionTargets(cls.ocr(description), description)
+                if targets:
+                    result.append((targets, minion, total - current))
+                    break
+        return result
+
+    @staticmethod
+    def _weeklyMissionTargets(text, image):
+        if text.startswith(('完成', '進行', '獲得', '舉辦', '編入', '通關')):
+            return [], True
+        text = text.translate(str.maketrans(
+            '從屬敵鬥戰愛臘話惡羅馬獸劍槍騎術師職復讎',
+            '从属敌斗战爱腊话恶罗马兽剑枪骑术师职复雠',
+        ))
+        minion = '从者' not in text
+        text = re.split(r'战斗|敌人|从者', text, maxsplit=1)[0]
+        class_names = {
             'saber': '剑士',
             'archer': '弓兵',
             'lancer': '枪兵',
             'rider': '骑兵',
             'caster': '魔术师',
-            'assassin': '暗匿者',
-            'asxssin': '暗匿者',
+            'assin': '暗匿者',  # Matches both Assassin and the OCR spelling Assin.
             'berserker': '狂战士',
             'ruler': '裁定者',
-            'avenger': '复仇者'
+            'avenger': '复仇者',
         }
-        raw_ocr=cls.ocr.ocrArea(cls._weeklyMission)
-        cleaned_lines=[]
-        for line in raw_ocr:
-            line=line.strip()
-            if '/' in line:line=line.replace('O','0').replace('o','0')
-            line=line.replace('平敗','擊敗').replace('畢辦','擊敗')
-            line=line.replace('目標進行度','').replace('目標薄行度','')
-            if line:cleaned_lines.append(line)
-        for i in(j.translate(trans) for j in cleaned_lines):
-            progress_match=re.search(r'(\d+)\s*/\s*(\d+)',i)
-            if progress_match:
-                if mission:
-                    count=int(progress_match.group(2))-int(progress_match.group(1))
-                    mission_clean=mission.replace('敌人','敌')
-                    target=[]
-                    for word in keywords:
-                        if word!='从者' and word in mission_clean:
-                            target.append(word)
-                            mission_clean=mission_clean.replace(word,'#')
-                    for eng,chs in english_map.items():
-                        if eng in mission_clean.lower():
-                            target.append(chs)
-                            mission_clean=re.sub(eng,'#',mission_clean,flags=re.IGNORECASE)
-                    is_servant='从者' in mission
-                    if not target and is_servant:target.append('从者')
-                    if target and count>0:result.append((target,not is_servant,count))
-                    mission=''
-                continue
-            if '完成' in i or '进行' in i or '获得' in i or '举办' in i:continue
-            mission+=i
-        return result
+        lower = text.lower()
+        if '职' in text or any(name in lower or tag in text for name, tag in class_names.items()):
+            english = OCR.EN(image).lower()
+            targets = [tag for name, tag in class_names.items() if name in english or name in lower or tag in text]
+            return targets, minion
+        traits = ('所爱之人', '希腊神话系男性', '超巨大', '神性', '猛兽', '魔性', '罗马',
+                  '中庸', '中立', '秩序', '混沌', '男性', '女性', '人型', '人类')
+        targets = []
+        for trait in traits:
+            if trait in text:
+                targets.append(trait)
+                text = text.replace(trait, '#')
+        if attribute := re.search(r'([天地人星善恶王])[^天地人星善恶王]{0,2}(?:之力|属性|特性)', text):
+            targets.append(attribute[1])
+        if not targets and not minion and re.search(r'^[擊撃击][敗败販贩]\s*\d+\s*[騎骑名個个]\s*$', text):
+            targets.append('从者')
+        return targets, minion
 class DetectBase(XDetectBase):
     def __init__(self,anteLatency=.1,postLatency=0):
         schedule.sleep(anteLatency)
