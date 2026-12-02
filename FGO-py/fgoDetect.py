@@ -139,7 +139,7 @@ class XDetectBase(metaclass=logMeta(logger)):
     def isTurnBegin(self):return self._compare(self.tmpl.ATTACK,(1155,635,1210,682))
     def isWeeklyMission(self):return numpy.min(cv2.matchTemplate(servantImg[1][1][5][0],cv2.resize(self._crop((296,117,421,210)),(0,0),fx=.555,fy=.555,interpolation=cv2.INTER_CUBIC),cv2.TM_SQDIFF_NORMED))<.1
     def isWeeklyMissionListEnd(self):return self._isListEnd((1261,614))
-    def getAp(self):return self._ocrInt((236,664,323,684))//1000
+    def getAp(self):return self._ocrInt((236,664,323,684))
     def getCardColorOnce(self):
         color=[self._select((self.tmpl.ARTS,self.tmpl.QUICK,self.tmpl.BUSTER),(80+257*i,537,131+257*i,581))for i in range(5)]
         if any(i is None for i in color):raise ValueError('Card color unavailable')

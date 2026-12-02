@@ -719,7 +719,13 @@ class Operation(list,Main):
             quest,times=self[0]
             del self[0]
             goto(quest)
-            if self.wait:schedule.sleep(max(self.apLookup.get(quest,23)*times-Detect.cache.getAp(),0)*300)
+            if self.wait and times:
+                requiredAp=self.apLookup.get(quest,23)*times
+                currentAp=Detect.cache.getAp()
+                if currentAp<requiredAp:
+                    waitMinutes=(requiredAp-currentAp)*5
+                    logger.info(f'Waiting {waitMinutes} minutes for AP to recover ({currentAp}/{requiredAp} AP for {times} battles)')
+                    schedule.sleep(waitMinutes*60)
             super().__call__(quest[-1],self.battleCount+times if times else None)
     def prepare(self):pass
     def getAp(self):return sum(self.apLookup.get(i,23)*j for i,j in self)
