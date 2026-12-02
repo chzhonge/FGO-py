@@ -1,8 +1,9 @@
 import os,sys,time,platform
 from threading import Thread
 from PySide6.QtCore import Qt,QLocale,QTranslator,QTimer,Signal
-from PySide6.QtGui import QAction,QIcon
+from PySide6.QtGui import QAction,QIcon,QIntValidator
 from PySide6.QtWidgets import QApplication,QInputDialog,QMainWindow,QMenu,QMessageBox,QSystemTrayIcon,QSpinBox,QComboBox,QCheckBox
+from PySide6.QtWidgets import QDialog,QDialogButtonBox,QGridLayout,QHBoxLayout,QLineEdit,QPushButton,QVBoxLayout
 from matplotlib import pyplot
 import fgoDevice
 import fgoKernel
@@ -24,6 +25,16 @@ class MainWindow(QMainWindow,Ui_fgoMainWindow):
             Qt.ColorScheme.Dark:lambda x:f'<font color="#{x^0xFFFFFF:06X}">',
         }.get(QApplication.styleHints().colorScheme(),lambda _:'')
         self.setupUi(self)
+        times_row = QHBoxLayout()
+        row, role = self.LAYOUT_QUESTSELECT.getWidgetPosition(self.TXT_TIMES)
+        self.LAYOUT_QUESTSELECT.removeWidget(self.TXT_TIMES)
+        times_row.addWidget(self.TXT_TIMES, 1)
+        self.BTN_TIMES_KEYPAD = QPushButton(self.tr('數字鍵盤'), self.TXT_TIMES.parentWidget())
+        self.BTN_TIMES_KEYPAD.clicked.connect(self.questTimesKeypad)
+        times_row.addWidget(self.BTN_TIMES_KEYPAD)
+        self.LAYOUT_QUESTSELECT.setLayout(row, role, times_row)
+        self.setTabOrder(self.TXT_TIMES, self.BTN_TIMES_KEYPAD)
+        self.setTabOrder(self.BTN_TIMES_KEYPAD, self.BTN_QUESTADD)
         self.MENU_TEAMUP_EDITOR = self.MENU_SETTINGS.addAction('編隊設定…')
         self.MENU_TEAMUP_EDITOR.triggered.connect(lambda: Teamup(self).exec())
         if platform.system()=='Darwin':self.setStyleSheet("QWidget{font-family:\"PingFang SC\";font-size:15px}")
@@ -280,6 +291,44 @@ class MainWindow(QMainWindow,Ui_fgoMainWindow):
         self.quest=[i for i in quest if i[:2]==self.chapter[index]]
         self.CBB_QUEST.clear()
         self.CBB_QUEST.addItems(QApplication.translate('quest','-'.join(str(j)for j in i))for i in self.quest)
+    def questTimesKeypad(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.LBL_TIMES.text())
+        layout = QVBoxLayout(dialog)
+        entry = QLineEdit(str(self.TXT_TIMES.value()), dialog)
+        entry.setAlignment(Qt.AlignmentFlag.AlignRight)
+        entry.setAccessibleName(self.LBL_TIMES.text())
+        validator = QIntValidator(self.TXT_TIMES.minimum(), self.TXT_TIMES.maximum(), entry)
+        entry.setValidator(validator)
+        layout.addWidget(entry)
+
+        keys = QGridLayout()
+        for index, key in enumerate('789456123'):
+            button = QPushButton(key, dialog)
+            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            button.clicked.connect(lambda checked=False, digit=key: entry.insert(digit))
+            keys.addWidget(button, index // 3, index % 3)
+        bottom_keys = ((self.tr('清除'), entry.clear), ('0', lambda: entry.insert('0')), ('⌫', entry.backspace))
+        for column, (label, action) in enumerate(bottom_keys):
+            button = QPushButton(label, dialog)
+            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            button.clicked.connect(action)
+            keys.addWidget(button, 3, column)
+        layout.addLayout(keys)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, parent=dialog)
+        confirm = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        confirm.setText(self.tr('確定'))
+        confirm.setDefault(True)
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(self.tr('取消'))
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        entry.textChanged.connect(lambda: confirm.setEnabled(entry.hasAcceptableInput()))
+        layout.addWidget(buttons)
+        entry.setFocus()
+        entry.selectAll()
+        if dialog.exec() == QDialog.DialogCode.Accepted and entry.hasAcceptableInput():
+            self.TXT_TIMES.setValue(validator.locale().toInt(entry.text())[0])
     def questAdd(self):
         self.operation.append((self.quest[self.CBB_QUEST.currentIndex()],self.TXT_TIMES.value()))
         self.flush()
