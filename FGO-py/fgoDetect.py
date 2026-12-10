@@ -257,19 +257,28 @@ class XDetectTW(XDetectBase):
                 description = image[top - start:top - end, 8:473]
                 targets, minion = cls._weeklyMissionTargets(cls.ocr(description), description)
                 if targets:
+                    if minion:
+                        # The class names may be on the first line and the enemy type on the next.
+                        full_description = image[top - 68:top - 6, 8:473]
+                        minion = cls._weeklyMissionIncludesMinions(''.join(cls.ocr.ocrArea(full_description)))
                     result.append((targets, minion, total - current))
                     break
         return result
 
     @staticmethod
+    def _weeklyMissionIncludesMinions(text):
+        objective = re.split(r'[（(]|戰[鬥斗]|战斗', text, maxsplit=1)[0]
+        return '從者' not in objective and '从者' not in objective
+
+    @staticmethod
     def _weeklyMissionTargets(text, image):
         if text.startswith(('完成', '進行', '獲得', '舉辦', '編入', '通關')):
             return [], True
+        minion = XDetectTW._weeklyMissionIncludesMinions(text)
         text = text.translate(str.maketrans(
             '從屬敵鬥戰愛臘話惡羅馬獸劍槍騎術師職復讎',
             '从属敌斗战爱腊话恶罗马兽剑枪骑术师职复雠',
         ))
-        minion = '从者' not in text
         text = re.split(r'战斗|敌人|从者', text, maxsplit=1)[0]
         class_names = {
             'saber': '剑士',
