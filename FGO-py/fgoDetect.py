@@ -267,8 +267,10 @@ class XDetectTW(XDetectBase):
 
     @staticmethod
     def _weeklyMissionIncludesMinions(text):
-        objective = re.split(r'[（(]|戰[鬥斗]|战斗', text, maxsplit=1)[0]
-        return '從者' not in objective and '从者' not in objective
+        objective = re.split(r'[（(]|[戰战][鬥斗]|被召喚|被召唤', text, maxsplit=1)[0]
+        # Servants use the counter 騎. OCR can drop 從 and misread the count (e.g. 者歌騎).
+        servant = re.search(r'[從从]者|(?:\d+|者\s*[^\W_])\s*[騎骑]', objective)
+        return servant is None
 
     @staticmethod
     def _weeklyMissionTargets(text, image):
